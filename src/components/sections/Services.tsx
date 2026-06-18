@@ -2,7 +2,8 @@
 
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { useRef } from "react";
+import { useRef, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 const services = [
   {
@@ -58,7 +59,6 @@ function ServiceCard({
 }) {
   return (
     <motion.div
-      key={item.num}
       initial={{ opacity: 0, y: 48 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: false, margin: "-10% 0px -10% 0px" }}
@@ -98,6 +98,127 @@ function ServiceCard({
   );
 }
 
+/* ══════════════════════════════════════════════════════════
+   📟 TABLET FIXED PANEL
+   Renders via React Portal directly into <body> so it is
+   completely outside of Lenis and any parent overflow.
+   IntersectionObserver toggles visibility when section
+   enters / leaves the viewport.
+══════════════════════════════════════════════════════════ */
+function TabletFixedPanel({
+  sectionRef,
+}: {
+  sectionRef: React.RefObject<HTMLElement | null>;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  // Only mount portal on client
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const isTablet = () =>
+      window.innerWidth >= 768 && window.innerWidth < 1024;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (isTablet()) {
+          setVisible(entry.isIntersecting);
+        }
+      },
+      { threshold: 0, rootMargin: "0px" }
+    );
+
+    observer.observe(section);
+
+    // Re-evaluate on resize (tablet breakpoint change)
+    const handleResize = () => {
+      if (!isTablet()) setVisible(false);
+    };
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [sectionRef]);
+
+  if (!mounted || !visible) return null;
+
+  return createPortal(
+    <div
+      className="hidden md:flex lg:hidden"
+      style={{
+        position: "fixed",
+        top: 0,
+        right: 0,
+        width: "42%",
+        height: "100dvh",
+        zIndex: 30,
+        pointerEvents: "none",
+        overflow: "hidden",
+      }}
+    >
+      {/* Gradient background */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(to bottom left, rgba(219,234,254,0.7), white, rgb(248,250,252,0.5))",
+        }}
+      />
+      {/* Dot pattern */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          opacity: 0.025,
+          backgroundImage:
+            "radial-gradient(circle, #2563EB 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
+      {/* Top-right glow */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          width: 400,
+          height: 400,
+          background:
+            "radial-gradient(ellipse, rgba(37,99,235,0.07), transparent 70%)",
+          pointerEvents: "none",
+        }}
+      />
+      {/* Avatar — centered, slightly above middle */}
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "72%",
+          marginTop: "auto",
+          marginBottom: "4%",
+          alignSelf: "center",
+          transform: "translateY(-8%)",
+        }}
+      >
+        <StaticAvatar />
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ══════════════════════════════════════════════════════════
+   Main Export
+══════════════════════════════════════════════════════════ */
 export function Services() {
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -108,8 +229,8 @@ export function Services() {
       className="relative w-full bg-white border-t border-gray-100"
     >
       {/* ════════════════════════════════════════════════
-          📱 MOBILE  (< md / < 768px)
-          Single column, no image, clean card stack
+          📱 MOBILE  (< 768px)
+          Single column, no image
       ════════════════════════════════════════════════ */}
       <div className="md:hidden px-5 py-16 flex flex-col gap-8">
         <div className="text-center mb-2">
@@ -130,12 +251,14 @@ export function Services() {
       </div>
 
       {/* ════════════════════════════════════════════════
-          📟 TABLET  (md → lg / 768px → 1023px)
-          Two-column flex: cards left, sticky image right.
-          Simple position:sticky — reliable on all tablets.
+          📟 TABLET  (768px → 1023px)
+          Cards on LEFT scroll normally.
+          Image on RIGHT is FIXED via Portal — bypasses
+          Lenis & all parent overflow constraints.
+          Placeholder div reserves 42% space on right.
       ════════════════════════════════════════════════ */}
       <div className="hidden md:flex lg:hidden w-full">
-        {/* LEFT: scrollable cards */}
+        {/* LEFT: scrollable cards — takes up the space left of the fixed panel */}
         <div className="flex-1 py-20 px-6 sm:px-8 flex flex-col gap-10">
           <div>
             <span className="inline-flex items-center gap-2 text-[#2563EB] font-bold tracking-[0.28em] uppercase text-[11px] mb-4">
@@ -151,40 +274,29 @@ export function Services() {
             </p>
           </div>
           {services.map((item, i) => (
-            <ServiceCard key={item.num} item={item} i={i} padClass="p-6 sm:p-8" />
+            <ServiceCard
+              key={item.num}
+              item={item}
+              i={i}
+              padClass="p-6 sm:p-8"
+            />
           ))}
           <div className="h-16" />
         </div>
 
-        {/* RIGHT: sticky image column */}
-        <div className="w-[42%] shrink-0 relative">
-          <div className="sticky top-0 h-[100dvh] overflow-hidden flex items-end justify-end">
-            {/* Background */}
-            <div className="absolute inset-0 bg-gradient-to-bl from-blue-50/70 via-white to-slate-50" />
-            <div
-              className="absolute inset-0 opacity-[0.025]"
-              style={{
-                backgroundImage:
-                  "radial-gradient(circle, #2563EB 1px, transparent 1px)",
-                backgroundSize: "32px 32px",
-              }}
-            />
-            <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-[radial-gradient(ellipse,rgba(37,99,235,0.07),transparent_70%)] pointer-events-none" />
-            {/* Avatar */}
-            <div className="relative w-full h-[88%]">
-              <StaticAvatar />
-            </div>
-          </div>
-        </div>
+        {/* RIGHT: spacer — reserves 42% so cards don't go under the fixed panel */}
+        <div className="w-[42%] shrink-0" aria-hidden="true" />
       </div>
 
+      {/* Fixed avatar panel — rendered as portal outside Lenis */}
+      <TabletFixedPanel sectionRef={sectionRef} />
+
       {/* ════════════════════════════════════════════════
-          🖥️  DESKTOP  (lg+ / 1024px+)
-          CSS grid stacking: sticky bg+avatar behind cards.
-          Full immersive scrolling experience.
+          🖥️  DESKTOP  (1024px+)
+          CSS grid stacking with full immersive effect
       ════════════════════════════════════════════════ */}
       <div className="hidden lg:grid grid-cols-1">
-        {/* Layer 1 — sticky bg + avatar (renders behind cards) */}
+        {/* Layer 1 — sticky bg + avatar */}
         <div className="col-start-1 row-start-1 h-full w-full pointer-events-none select-none">
           <div className="sticky top-0 w-full h-[100dvh] overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-blue-50/60 via-white to-slate-50" />
@@ -205,7 +317,7 @@ export function Services() {
           </div>
         </div>
 
-        {/* Layer 2 — scrollable cards (renders in front) */}
+        {/* Layer 2 — scrollable cards */}
         <div className="col-start-1 row-start-1 w-full relative z-10">
           <div className="max-w-[1440px] mx-auto flex">
             <div className="w-[55%] py-[14vh] pl-16 pr-10 flex flex-col gap-24">
@@ -233,7 +345,6 @@ export function Services() {
               ))}
               <div className="h-36" />
             </div>
-            {/* Right spacer — reserves space so cards don't overlap avatar */}
             <div className="w-[45%] pointer-events-none" />
           </div>
         </div>
